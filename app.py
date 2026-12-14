@@ -1,4 +1,5 @@
 import json
+import unicodedata
 from flask import Flask, jsonify, render_template, request
 import pandas as pd
 
@@ -205,6 +206,64 @@ def get_players():
   except Exception as e:
     print(f"エラー発生: {e}")
     return jsonify([])
+
+
+def norm_search_name(value):
+    """検索用に表記を正規化（全角半角・空白の違いを吸収）"""
+    value = unicodedata.normalize("NFKC", str(value or "")).lower()
+    return "".join(value.split())
+
+
+@app.route("/search_players", methods=["GET"])
+def search_players():
+    """現在の登録名・過去の登録名のどちらからでも選手IDを検索する"""
+    query = request.args.get("q", "").strip()
+    player_type = request.args.get("player_type", "batter")
+
+    if not query:
+        return jsonify([])
+
+    try:
+        df = read_csv_with_id(player_type)
+        player_col = player_col_of(df)
+        df = add_key(df, player_col)
+        df["_name"] = df[player_col].apply(norm_str)
+        df = df[~df["_name"].isin(INVALID_NAMES)]
+        df = df.sort_values("年度")
+
+        normalized_query = norm_search_name(query)
+        results = []
+
+        for key, group in df.groupby("_key", sort=False):
+            aliases = list(dict.fromkeys(
+                name for name in group["_name"].tolist() if name
+            ))
+            if not any(normalized_query in norm_search_name(name) for name in aliases):
+                continue
+
+            latest_name = aliases[-1] if aliases else str(key)
+            team_col = team_col_of(group)
+            teams = list(dict.fromkeys(
+                str(team).replace("*", "").strip()
+                for team in group[team_col].dropna().tolist()
+                if str(team).strip() and str(team).lower() != "nan"
+            ))
+
+            results.append({
+                "id": str(key),
+                "name": latest_name,
+                "aliases": aliases,
+                "first_year": int(group["年度"].min()) if group["年度"].notna().any() else None,
+                "last_year": int(group["年度"].max()) if group["年度"].notna().any() else None,
+                "teams": teams
+            })
+
+        results.sort(key=lambda item: item["name"])
+        return jsonify(results[:100])
+
+    except Exception as e:
+        print(f"選手検索エラー: {e}")
+        return jsonify([])
 
 
 @app.route("/analyze", methods=["POST"])
