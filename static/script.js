@@ -16,8 +16,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const playerSearchResults = document.getElementById('player-search-results');
     const playerSearchStatus = document.getElementById('player-search-status');
 
-    const searchSelectedPlayers = new Map();
-
     function currentPlayerType() {
         return document.querySelector(
             'input[name="player_type_toggle"]:checked'
@@ -33,31 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
         analyzeButton.disabled = !(hasPlayer && hasItem);
     }
 
-    function appendSearchSelectedPlayers() {
-        const selectedType = currentPlayerType();
-
-        const savedPlayers = Array.from(searchSelectedPlayers.entries())
-            .filter(([key]) => key.startsWith(selectedType + ':'))
-            .map(([, player]) => player);
-
-        const existingIds = new Set(
-            Array.from(playerSelect.options).map(option => option.value)
-        );
-
-        savedPlayers.forEach(player => {
-            let option = Array.from(playerSelect.options)
-                .find(item => item.value === player.id);
-
-            if (!option) {
-                option = document.createElement('option');
-                option.value = player.id;
-                option.textContent = player.label;
-                playerSelect.appendChild(option);
-            }
-
-            option.selected = true;
-        });
-    }
+   
 
     async function updatePlayers() {
 
@@ -131,8 +105,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     playerSelect.appendChild(optgroup);
                 });
             }
-
-            appendSearchSelectedPlayers();
             validateForm();
 
         } catch (error) {
@@ -177,11 +149,15 @@ document.addEventListener('DOMContentLoaded', () => {
             playerSearchResults.innerHTML = '';
 
             if (players.length === 0) {
-                playerSearchStatus.textContent =
-                    '該当する選手が見つかりませんでした。';
-                return;
-            }
-
+    playerSearchStatus.innerHTML =
+        '<span style="color:red;">' +
+        '該当する選手が見つかりませんでした。' +
+        '</span><br>' +
+        '<a href="https://npb.jp/bis/players/" target="_blank">' +
+        'NPB公式サイトで確認する' +
+        '</a>';
+    return;
+}
             playerSearchStatus.textContent =
                 `${players.length}件見つかりました。選手を選択してください。`;
 
@@ -205,33 +181,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 button.addEventListener('click', () => {
 
-                    const key = `${selectedType}:${player.id}`;
+    const option = Array.from(playerSelect.options)
+        .find(item => item.value === player.id);
 
-                    const label =
-                        `${player.name}（登録名：${player.aliases.join(' / ')}）`;
+    if (option) {
 
-                    searchSelectedPlayers.set(key, {
-                        id: player.id,
-                        label: label
-                    });
+        // 他の選択を解除
+        Array.from(playerSelect.options)
+            .forEach(opt => opt.selected = false);
 
-                    let option = Array.from(playerSelect.options)
-                        .find(item => item.value === player.id);
+        // 対象選手を選択
+        option.selected = true;
 
-                    if (!option) {
-                        option = document.createElement('option');
-                        option.value = player.id;
-                        option.textContent = label;
-                        playerSelect.appendChild(option);
-                    }
+        // 一覧内の位置へ移動
+        option.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center'
+        });
 
-                    option.selected = true;
+        playerSearchStatus.textContent =
+            `${player.name}を選択しました。`;
 
-                    validateForm();
+        validateForm();
 
-                    playerSearchStatus.textContent =
-                        `${player.name}を選手一覧に追加しました。`;
-                });
+    } else {
+
+        playerSearchStatus.textContent =
+            `${player.name}は現在の条件では選手一覧にありません。`;
+    }
+});
 
                 playerSearchResults.appendChild(button);
             });
@@ -275,6 +253,13 @@ document.addEventListener('DOMContentLoaded', () => {
             searchPlayers();
         }
     });
+
+    playerSearchInput.addEventListener('input', () => {
+    if (playerSearchInput.value.trim() === '') {
+        playerSearchResults.innerHTML = '';
+        playerSearchStatus.textContent = '';
+    }
+});
 
     // チーム変更
     teamSelector.addEventListener('change', updatePlayers);
